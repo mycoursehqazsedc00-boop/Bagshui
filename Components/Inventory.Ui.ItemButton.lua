@@ -25,6 +25,7 @@ Bagshui:AddComponent(function()
       button.bagshuiData.altKeyDown = nil
       button.bagshuiData.controlKeyDown = nil
       button.bagshuiData.shiftKeyDown = nil
+      button:SetScript("OnUpdate", nil)
     end
   end
 
@@ -102,7 +103,8 @@ Bagshui:AddComponent(function()
       slotButton:SetScript("OnClick", inventory._itemSlotButton_ScriptWrapper_OnClick)
       slotButton:SetScript("OnDragStart", inventory._itemSlotButton_ScriptWrapper_OnDragStart)
       slotButton:SetScript("OnReceiveDrag", inventory._itemSlotButton_ScriptWrapper_OnReceiveDrag)
-      slotButton:SetScript("OnUpdate", inventory._itemSlotButton_ScriptWrapper_OnUpdate)
+      -- OnUpdate is attached on demand in ItemButton_OnEnter and detached on leave/hide
+      -- so visible non-hovered slots incur zero per-frame Lua overhead.
       slotButton:SetScript("OnEnter", inventory._itemSlotButton_ScriptWrapper_OnEnter)
       slotButton:SetScript("OnLeave", inventory._itemSlotButton_ScriptWrapper_OnLeave)
       slotButton:SetScript("OnHide", InventoryItemButton_OnHide)
@@ -261,6 +263,9 @@ Bagshui:AddComponent(function()
     -- This is used instead of MouseIsOver() because that function returns true even
     -- when the frame is behind other frames.
     buttonInfo.mouseIsOver = true
+    if buttonInfo.type == BS_UI_ITEM_BUTTON_TYPE.ITEM and self._itemSlotButton_ScriptWrapper_OnUpdate then
+      itemButton:SetScript("OnUpdate", self._itemSlotButton_ScriptWrapper_OnUpdate)
+    end
 
     -- Highlight all items belonging to a category on mouseover in Edit Mode,
     -- but only if an object hasn't been picked up.
@@ -764,6 +769,9 @@ Bagshui:AddComponent(function()
     -- This is used instead of MouseIsOver() because that function returns true
     -- even when the frame is behind other frames.
     itemButton.bagshuiData.mouseIsOver = false
+    if itemButton.bagshuiData.type == BS_UI_ITEM_BUTTON_TYPE.ITEM then
+      itemButton:SetScript("OnUpdate", nil)
+    end
     if Bagshui.hoveredItemSlotButton == itemButton then
       Bagshui.hoveredItemSlotButton = nil
     end

@@ -399,7 +399,7 @@ local bagshuiEnvironment = {
     equipLocationLocalized = { 'EquipLocation("%s")' },
     id = { "Id(%s)" },
     itemString = { 'ItemString("%s")' },
-    minLevel = { "MinLevel(%s)", "CharacterLevelRange(±levels)", "CharacterLevelRange(LevelsBelow, LevelsAbove)" },
+    minLevel = { "MinLevel(%s)", "CharacterLevelRange(Â±levels)", "CharacterLevelRange(LevelsBelow, LevelsAbove)" },
     name = { 'Name("%s")', 'NameExact("%s")' },
     periodicTable = { 'PeriodicTable("%s")' },
     quality = { "Quality(%s)" },
@@ -896,10 +896,16 @@ function Bagshui:Init()
     -- Vanilla WoW "passes" event parameters via global variables.
     self:OnEvent(_G.event, _G.arg1, _G.arg2, _G.arg3, _G.arg4)
   end)
-  self.eventFrame:SetScript("OnUpdate", function()
-    -- Check the event queue on every frame.
+  -- OnUpdate is attached on demand by Bagshui:QueueEvent() and detached when
+  -- the queue drains in Bagshui:ProcessEventQueue() so idle frames cost 0 CPU.
+  self._eventQueueOnUpdate = function()
     self:ProcessEventQueue()
-  end)
+  end
+  self._eventQueueActive = false
+  if next(self.queuedEvents.events) ~= nil then
+    self._eventQueueActive = true
+    self.eventFrame:SetScript("OnUpdate", self._eventQueueOnUpdate)
+  end
 
   -- Enable for event spelunking only.
   -- self.eventFrame:RegisterAllEvents()

@@ -41,11 +41,35 @@ Bagshui:AddComponent(function()
     -- Add scripts.
 
     uiFrame.bagshuiData.lastDirtyCheck = _G.GetTime()
+    uiFrame.bagshuiData.lastStockStateSweep = uiFrame.bagshuiData.lastDirtyCheck
     uiFrame:SetScript("OnUpdate", function()
+      local now = _G.GetTime()
       -- Mark this window as dirty if any "child" windows are open.
-      if _G.GetTime() - _G.this.bagshuiData.lastDirtyCheck > 0.075 then
+      if now - _G.this.bagshuiData.lastDirtyCheck > 0.075 then
         _G.this.bagshuiData.dirty = Bagshui:ChildWindowsVisible()
-        _G.this.bagshuiData.lastDirtyCheck = _G.GetTime()
+        _G.this.bagshuiData.lastDirtyCheck = now
+      end
+      -- Periodically refresh stock-state badges on visible item buttons so they fade
+      -- in near real-time without running a per-button OnUpdate on every slot.
+      if now - (_G.this.bagshuiData.lastStockStateSweep or 0) > 15 then
+        _G.this.bagshuiData.lastStockStateSweep = now
+        if self.ui and self.ui.buttons and self.ui.buttons.itemSlots then
+          for _, slotButton in ipairs(self.ui.buttons.itemSlots) do
+            local bd = slotButton.bagshuiData
+            if
+              slotButton:IsVisible()
+              and bd
+              and bd.item
+              and bd.item.bagshuiStockState ~= BS_ITEM_STOCK_STATE.NO_CHANGE
+              and now - (bd.lastStockStateRefresh or 0) > 60
+              and bd.type == BS_UI_ITEM_BUTTON_TYPE.ITEM
+            then
+              self.ui:UpdateItemButtonStockState(slotButton)
+              self.ui:UpdateItemButtonColorsAndBadges(slotButton)
+              bd.lastStockStateRefresh = now
+            end
+          end
+        end
       end
     end)
 

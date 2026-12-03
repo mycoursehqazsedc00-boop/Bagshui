@@ -77,6 +77,10 @@ Bagshui:LoadComponent(
         self.queuedEvents.arg2[event] = arg2
         self.queuedEvents.arg3[event] = arg3
         self.queuedEvents.arg4[event] = arg4
+        if self.eventFrame and self._eventQueueOnUpdate and not self._eventQueueActive then
+          self._eventQueueActive = true
+          self.eventFrame:SetScript("OnUpdate", self._eventQueueOnUpdate)
+        end
         return true
       end
       return false
@@ -135,6 +139,10 @@ Bagshui:LoadComponent(
 
           assert(processEventQueue_success, processEventQueue_errorMessage)
         end
+      end
+      if next(self.queuedEvents.events) == nil and self.eventFrame and self._eventQueueActive then
+        self._eventQueueActive = false
+        self.eventFrame:SetScript("OnUpdate", nil)
       end
     end
 

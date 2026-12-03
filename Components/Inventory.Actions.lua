@@ -161,14 +161,15 @@ Bagshui:AddComponent(function()
             --self:PrintDebug(">> source count: " .. source.count)
 
             if source ~= target and source.count > 0 and target.count < target.maxStackCount and target.count > 0 then
-              -- Queue move of source stacks onto target.
-              self:QueueMove(source, target)
-              --self:PrintDebug(string.format(">>> queued %s:%s (%s) to %s:%s (%s)", source.bagNum, source.slotNum, source.count, target.bagNum, target.slotNum, target.count))
-
               -- Calculate the changes.
               oldTargetCount = target.count
               target.count = math.min(target.count + source.count, target.maxStackCount)
-              source.count = source.count - (target.count - oldTargetCount)
+              local moveCount = target.count - oldTargetCount
+              source.count = source.count - moveCount
+
+              -- Queue move of source stacks onto target (include exact count for ClassicAPI MoveItem).
+              self:QueueMove(source, target, moveCount)
+              --self:PrintDebug(string.format(">>> queued %s:%s (%s) to %s:%s (%s)", source.bagNum, source.slotNum, source.count, target.bagNum, target.slotNum, target.count))
               --self:PrintDebug(">> NEW source count: " .. source.count)
               --self:PrintDebug(">> NEW target count: " .. target.count)
 
@@ -203,11 +204,18 @@ Bagshui:AddComponent(function()
   function Inventory:ClearMoveQueue()
     BsUtil.TableClear(self.queuedMoveSources)
     BsUtil.TableClear(self.queuedMoveTargets)
+    if self.queuedMoveCounts then
+      BsUtil.TableClear(self.queuedMoveCounts)
+    end
   end
 
-  function Inventory:QueueMove(source, target)
+  function Inventory:QueueMove(source, target, moveCount)
     table.insert(self.queuedMoveSources, source)
     table.insert(self.queuedMoveTargets, target)
+    if not self.queuedMoveCounts then
+      self.queuedMoveCounts = {}
+    end
+    table.insert(self.queuedMoveCounts, moveCount or false)
   end
 
   --- Perform queued item move operations.
@@ -297,9 +305,13 @@ Bagshui:AddComponent(function()
       end
 
       -- Do the actual move.
-      self:MoveItem(source, target)
+      local moveCount = self.queuedMoveCounts and self.queuedMoveCounts[1] or nil
+      if type(moveCount) ~= "number" then
+        moveCount = nil
+      end
+      local directMoved = self:MoveItem(source, target, nil, moveCount)
 
-      if not _G.CursorHasItem() then
+      if directMoved or not _G.CursorHasItem() then
         -- Try to make stock states and dates make sense.
         -- Always copy source stock state over target if the source was new/increased,
         -- but only copy a decreased stock state if the target didn't have a state.
@@ -354,6 +366,9 @@ Bagshui:AddComponent(function()
     if thisMoveSucceeded then
       table.remove(self.queuedMoveSources, 1)
       table.remove(self.queuedMoveTargets, 1)
+      if self.queuedMoveCounts then
+        table.remove(self.queuedMoveCounts, 1)
+      end
       -- Update progress.
       if type(self.moveQueue_onProgress) == "function" then
         self.moveQueue_onProgress(self.moveQueue_totalItems - table.getn(self.queuedMoveSources))
@@ -370,7 +385,26 @@ Bagshui:AddComponent(function()
   ---@param source table Inventory cache entry.
   ---@param target table|number Inventory cache entry *or* bag number, if equipping a bag.
   ---@param onComplete function? Called once the operation is complete with a boolean parameter indicating whether the cursor still has an item.
-  function Inventory:MoveItem(source, target, onComplete)
+  ---@param moveCount number? Exact stack count to move/merge (used by ClassicAPI `C_Container.MoveItem` during restack).
+  function Inventory:MoveItem(source, target, onComplete, moveCount)
+    -- Fast path: ClassicAPI direct container moves do not touch the cursor or trigger
+    -- PickupContainerItem hooks from other addons. Falls back automatically to the
+    -- stock cursor path if the container/slot is unsupported (e.g. Keyring or closed bank).
+    if type(target) == "table" and BsClientMods and BsClientMods.canDirectMoveItems then
+      local directSent
+      if type(moveCount) == "number" and moveCount > 0 then
+        directSent = BsClientMods:MoveContainerItem(source.bagNum, source.slotNum, target.bagNum, target.slotNum, moveCount)
+      else
+        directSent = BsClientMods:SwapContainerItems(source.bagNum, source.slotNum, target.bagNum, target.slotNum)
+      end
+      if directSent then
+        if type(onComplete) == "function" then
+          onComplete(true)
+        end
+        return true
+      end
+    end
+
     local doCallback = true
 
     -- Empty the cursor just in case, since we're technically picking up and putting down items.

@@ -28,7 +28,10 @@ Bagshui:AddComponent(function()
 
     -- Capability flags. These are what the rest of Bagshui should test.
     canGetItemLevel = false,
+    canGetItemLevelNampower = false,
+    canGetItemLevelClassicApi = false,
     canGetQuestInfo = false,
+    canDirectMoveItems = false,
     canNotify = false,
     canReadWriteFiles = false,
     canUseNampowerFiles = false,
@@ -140,11 +143,19 @@ Bagshui:AddComponent(function()
     end
 
     -- Capabilities.
-    self.canGetItemLevel = self.nampower and (type(_G.GetItemStatsField) == "function")
+    self.canGetItemLevelNampower = self.nampower and (type(_G.GetItemStatsField) == "function")
+    self.canGetItemLevelClassicApi = self.classicapi
+      and type(_G.C_Item) == "table"
+      and type(_G.C_Item.GetItemInfo) == "function"
+    self.canGetItemLevel = self.canGetItemLevelNampower or self.canGetItemLevelClassicApi
     self.canGetQuestInfo = self.classicapi
       and type(_G.C_Container) == "table"
       and type(_G.C_Container.GetContainerItemQuestInfo) == "function"
       and type(_G.C_Container.GetContainerItemID) == "function"
+    self.canDirectMoveItems = self.classicapi
+      and type(_G.C_Container) == "table"
+      and type(_G.C_Container.SwapItems) == "function"
+      and type(_G.C_Container.MoveItem) == "function"
     self.canNotify = self.unitxp
     self.canUseNampowerFiles = self.nampower
       and type(_G.WriteCustomFile) == "function"
@@ -156,12 +167,12 @@ Bagshui:AddComponent(function()
     )
   end
 
-  --#region Item level (Nampower)
+  --#region Item level (Nampower / ClassicAPI fallback)
 
-  --- Get an item's item level via Nampower's `GetItemStatsField()`.
+  --- Get an item's item level via Nampower's `GetItemStatsField()` or ClassicAPI's `C_Item.GetItemInfo()`.
   --- Vanilla's own API has no item level.
   ---@param itemId number|string
-  ---@return number? itemLevel # `nil` when unavailable (no Nampower, unknown item, bad data).
+  ---@return number? itemLevel # `nil` when unavailable (no Nampower/ClassicAPI, unknown item, bad data).
   function ClientMods:GetItemLevel(itemId)
     if not self.canGetItemLevel then
       return nil
@@ -172,18 +183,38 @@ Bagshui:AddComponent(function()
     end
     local cached = self.itemLevelCache[itemId]
     if cached ~= nil then
-      -- `false` is stored for items that returned nothing so we don't keep asking.
+      -- `false` is stored for items that explicitly returned 0 so we don't keep asking.
       return cached or nil
     end
-    -- GetItemStatsField returns a plain value for a single field.
-    local ok, rawLevel = pcall(_G.GetItemStatsField, itemId, "itemLevel")
-    local level = ok and tonumber(rawLevel) or nil
-    if level and level > 0 then
-      self.itemLevelCache[itemId] = level
-      return level
+
+    local ok, level
+    if self.canGetItemLevelNampower then
+      -- GetItemStatsField returns a plain value for a single field.
+      local rawLevel
+      ok, rawLevel = pcall(_G.GetItemStatsField, itemId, "itemLevel")
+      level = ok and tonumber(rawLevel) or nil
+      if level and level > 0 then
+        self.itemLevelCache[itemId] = level
+        return level
+      end
     end
-    -- Only cache `false` when the lookup succeeded with 0 (explicitly no item level);
-    -- if `rawLevel` was nil (e.g. uncached item) or pcall failed, allow retrying later.
+
+    if self.canGetItemLevelClassicApi then
+      -- ClassicAPI C_Item.GetItemInfo returns itemLevel as the 4th value.
+      local capiOk, _, _, _, capiLevel = pcall(_G.C_Item.GetItemInfo, itemId)
+      local parsed = capiOk and tonumber(capiLevel) or nil
+      if parsed and parsed > 0 then
+        self.itemLevelCache[itemId] = parsed
+        return parsed
+      end
+      if capiOk and parsed == 0 then
+        ok = true
+        level = 0
+      end
+    end
+
+    -- Only cache `false` when a lookup succeeded with 0 (explicitly no item level);
+    -- if nil (e.g. uncached item) or pcall failed, allow retrying later.
     if ok and level == 0 then
       self.itemLevelCache[itemId] = false
     end
@@ -191,6 +222,43 @@ Bagshui:AddComponent(function()
   end
 
   --#endregion Item level
+
+  --#region Direct container moves (ClassicAPI)
+
+  --- Swap two container slots without touching the cursor.
+  ---@param srcBag number
+  ---@param srcSlot number
+  ---@param dstBag number
+  ---@param dstSlot number
+  ---@return boolean sent
+  function ClientMods:SwapContainerItems(srcBag, srcSlot, dstBag, dstSlot)
+    if not self.canDirectMoveItems or not srcBag or not srcSlot or not dstBag or not dstSlot then
+      return false
+    end
+    local ok, sent = pcall(_G.C_Container.SwapItems, srcBag, srcSlot, dstBag, dstSlot)
+    return (ok and sent == true) and true or false
+  end
+
+  --- Atomically move `count` items from one container slot to another without touching the cursor.
+  ---@param srcBag number
+  ---@param srcSlot number
+  ---@param dstBag number
+  ---@param dstSlot number
+  ---@param count number
+  ---@return boolean sent
+  function ClientMods:MoveContainerItem(srcBag, srcSlot, dstBag, dstSlot, count)
+    if not self.canDirectMoveItems or not srcBag or not srcSlot or not dstBag or not dstSlot then
+      return false
+    end
+    count = tonumber(count)
+    if not count or count < 1 or count > 255 then
+      return false
+    end
+    local ok, sent = pcall(_G.C_Container.MoveItem, srcBag, srcSlot, dstBag, dstSlot, count)
+    return (ok and sent == true) and true or false
+  end
+
+  --#endregion Direct container moves
 
   --#region Quest info (ClassicAPI)
 
@@ -317,7 +385,7 @@ Bagshui:AddComponent(function()
     end
     add("SuperWoW", self.superwow, self.versions.superwow, " - item charges, file import/export")
     add("Nampower", self.nampower, self.versions.nampower, " - item level rule & tooltip, CustomData file fallback")
-    add("ClassicAPI", self.classicapi, self.versions.classicapi, " - quest-starter rule, item cache preload, memory report")
+    add("ClassicAPI", self.classicapi, self.versions.classicapi, " - quest-starter rule, direct restack/move, ilvl fallback, cache preload, memory report")
     add("UnitXP_SP3", self.unitxp, nil, " - bags-full taskbar flash")
     add("VanillaHelpers", self.vanillahelpers, nil, " - file import/export fallback")
     add("WeirdUtils", self.weirdutils, self.versions.weirdutils, " - detected (no bag-related API used)")

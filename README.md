@@ -21,7 +21,7 @@ All client mods are **optional** and `pcall`-guarded (`Components/ClientMods.lua
 |---|---|---|
 | **SuperWoW** | Negative `GetContainerItemInfo` item charges; `ExportFile()` / `ImportFile()` for Share file export/import | Optional |
 | **Nampower** | `GetItemStatsField(itemId, "itemLevel")` for `ilvl()` rule & `Ctrl+Alt` Item Properties tooltip; `WriteCustomFile()` / `ReadCustomFile()` fallback for Share file export/import | Optional |
-| **ClassicAPI** | `C_Container.GetContainerItemQuestInfo()` & `GetContainerItemID()` for `QuestStarter()` rule; `C_Item.RequestLoadItemDataByID()` item cache preload; `GetAddOnMemoryUsage()` in `/bagshui report` | Optional |
+| **ClassicAPI** | `C_Container.GetContainerItemQuestInfo()` & `GetContainerItemID()` for `QuestStarter()` rule; `C_Container.MoveItem()` / `SwapItems()` cursorless restack & bag swap; `C_Item.GetItemInfo()` item-level fallback; `C_Item.RequestLoadItemDataByID()` item cache preload; `GetAddOnMemoryUsage()` in `/bagshui report` | Optional |
 | **UnitXP SP3** | `UnitXP("notify", "taskbarIcon")` taskbar flash when `ERR_INV_FULL` fires while the client is in the background (throttled to 60s) | Optional |
 | **VanillaHelpers** | `WriteFile()` / `ReadFile()` fallback for Share file export/import | Optional |
 
@@ -41,21 +41,23 @@ All client mods are **optional** and `pcall`-guarded (`Components/ClientMods.lua
 ## What Was Added / Improved
 
 - **Added (`ClientMods.lua` & integrations):**
-  - `ItemLevelStat(min [, max])` (`ilvl`, `itemlevel`, `statlevel`) rule function powered by Nampower, plus **Item Level** display in the `Ctrl+Alt` Item Properties tooltip (`ItemInfo:AddTooltipInfo()`).
+  - `ItemLevelStat(min [, max])` (`ilvl`, `itemlevel`, `statlevel`) rule function powered by Nampower (with ClassicAPI `C_Item.GetItemInfo()` fallback), plus **Item Level** display in the `Ctrl+Alt` Item Properties tooltip (`ItemInfo:AddTooltipInfo()`).
   - `QuestStarter()` (`StartsQuest`) rule function powered by ClassicAPI, validated against the live container slot so offline data never produces false positives.
+  - Cursorless direct container moves during **Restack** and **SwapBag** via ClassicAPI `C_Container.MoveItem()` / `SwapItems()` with automatic fallback to stock `PickupContainerItem()`.
   - File-based Share export/import (`/bagshui share exportfile <name>` and `importfile <name>`) using SuperWoW, VanillaHelpers, or Nampower `CustomData/` with read-back verification.
   - Bags-full taskbar flash via UnitXP SP3 on `ERR_INV_FULL` (60s throttle).
   - ClassicAPI `C_Item.RequestLoadItemDataByID()` preload in `ItemInfo:LoadItemIntoLocalGameCache()` and addon memory reporting in `/bagshui report`.
   - `/bagshui mods` diagnostic command and expanded `/bagshui report` client-mod summary.
 - **Improved:**
   - Added **Fit Window to Screen** setting (on by default) to cap columns and scale down oversized windows cleanly without exceeding screen bounds.
-  - Throttled `Bagshui.Tooltips` `OnUpdate` to `0.05s` and avoided redundant per-frame table writes in `ItemButton_OnUpdate`.
+  - Attached `Bagshui.eventFrame` `OnUpdate` on demand (0 CPU when the event queue is empty) and moved `ItemButton_OnUpdate` to hover-only on-demand with a shared 15s stock-state badge sweep on the inventory window frame.
+  - Throttled `Bagshui.Tooltips` `OnUpdate` to `0.05s`.
   - `Share:ProcessImport()` now returns `true`/`false`.
 - **Fixed:**
   - Fixed oversized bag windows caused by the layout shrink loop bailing out prematurely when groups were unshrinkable at the current row height (`UpdateWindow()`, `GetLayoutRowDimensions()`).
   - Fixed tooltip flicker between hidden/stale item buttons and between overlapping Bags and Bank windows (`Bagshui.hoveredItemSlotButton`, `IsMouseOverWindowOccluded()`).
-  - Fixed `ClientMods:GetItemLevel()` permanently caching `false` when an item was not yet in the client WDB cache or when `pcall` failed.
-  - Fixed `WriteTextFile()` verifying SuperWoW `ExportFile()` via `ImportFile()` directly instead of falling back to another mod's reader.
+  - Fixed `ClientMods:Detect()` updating `Bagshui.environment.BS_SUPER_WOW_LOADED` (instead of `_G`), `ClientMods:GetItemLevel()` permanently caching `false` on uncached/failed lookups, and `WriteTextFile()` verifying `ExportFile()` via `ImportFile()` with accurate mod attribution (`SuperWoW` vs `Nampower`).
+  - Fixed `Inventory.Cache.lua` passing swapped `reinitialize`/`initialize` arguments to `ItemInfo:Get()`, `ItemInfo.lua` random-suffix `nil` crash & plain-string matching (`ITEM_QUALITY_COLORS` nil guard), `Bagshui.Tooltips.lua` `SetHyperlink` `pcall` error check / `GetNumPoints()` precedence / nil guards, `Ui.ScrollableList.lua` always-truthy `type(entry.bagshuiInventoryType)`, and nil guards in `ActiveQuestItems.lua` and `Compat.lua`.
   - Replaced `string.gmatch` with Lua 5.0 `string.gfind` in `Slash:Tokenize()`.
 
 ## Usage
