@@ -12,7 +12,7 @@ Bagshui:AddComponent(function()
       ShoulderSlot = _G.INVTYPE_SHOULDER,
       BackSlot = _G.INVTYPE_CLOAK,
       ChestSlot = _G.INVTYPE_CHEST,
-      ShirtSlot = _G.INVTYPE_SHIELD,
+      ShirtSlot = _G.INVTYPE_BODY,
       TabardSlot = _G.INVTYPE_TABARD,
       WristSlot = _G.INVTYPE_WRIST,
       HandsSlot = _G.INVTYPE_HAND,

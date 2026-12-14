@@ -760,7 +760,7 @@ Bagshui:LoadComponent(function()
     ["RuleFunction_Count_Example2"] = "Count(min, max)",
     ["RuleFunction_Count_ExampleDescription2"] = "Check if there are <min> to <max> of the item in the stack.",
 
-    ["RuleFunction_ItemLevelStat_GenericDescription"] = "Check an item's item level (requires the Nampower client mod).",
+    ["RuleFunction_ItemLevelStat_GenericDescription"] = "Check an item's item level (requires Nampower or ClassicAPI).",
     ["RuleFunction_ItemLevelStat_Example1"] = "ItemLevelStat(minimum)",
     ["RuleFunction_ItemLevelStat_ExampleDescription1"] = "Check if the item's item level is at least <minimum>.",
     ["RuleFunction_ItemLevelStat_Example2"] = "ItemLevelStat(min, max)",
@@ -769,6 +769,24 @@ Bagshui:LoadComponent(function()
     ["RuleFunction_QuestStarter_GenericDescription"] = "Check if the item starts a quest you haven't accepted yet (requires the ClassicAPI client mod).",
     ["RuleFunction_QuestStarter_Example1"] = "QuestStarter()",
     ["RuleFunction_QuestStarter_ExampleDescription1"] = "Check if the item begins a quest that is not yet in your quest log.",
+
+    ["RuleFunction_SellPrice_GenericDescription"] = "Check an item's vendor sell price in copper (requires the ClassicAPI client mod).",
+    ["RuleFunction_SellPrice_Example1"] = "SellPrice(minimum)",
+    ["RuleFunction_SellPrice_ExampleDescription1"] = "Check if the item's unit vendor sell price is at least <minimum> copper.",
+    ["RuleFunction_SellPrice_Example2"] = "SellPrice(min, max)",
+    ["RuleFunction_SellPrice_ExampleDescription2"] = "Check if the item's unit vendor sell price is between <min> and <max> copper.",
+
+    ["RuleFunction_ItemSet_GenericDescription"] = "Check if the item belongs to a DBC Item Set (requires the ClassicAPI client mod).",
+    ["RuleFunction_ItemSet_Example1"] = "ItemSet()",
+    ["RuleFunction_ItemSet_ExampleDescription1"] = "Check if the item belongs to any item set.",
+    ["RuleFunction_ItemSet_Example2"] = 'ItemSet("Set Name")',
+    ["RuleFunction_ItemSet_ExampleDescription2"] = "Check if the item belongs to an item set matching <Set Name> or a numeric set ID.",
+
+    ["RuleFunction_EquipmentSet_GenericDescription"] = "Check if the item belongs to a ClassicAPI Equipment Manager set.",
+    ["RuleFunction_EquipmentSet_Example1"] = "EquipmentSet()",
+    ["RuleFunction_EquipmentSet_ExampleDescription1"] = "Check if the item belongs to any ClassicAPI Equipment Manager set.",
+    ["RuleFunction_EquipmentSet_Example2"] = 'EquipmentSet("Set Name")',
+    ["RuleFunction_EquipmentSet_ExampleDescription2"] = "Check if the item belongs to the specified ClassicAPI Equipment Manager set.",
 
     ["RuleFunction_EmptySlot_Example1"] = "EmptySlot()",
     ["RuleFunction_EmptySlot_ExampleDescription1"] = "Check if there is NOT an item in the bag slot.",

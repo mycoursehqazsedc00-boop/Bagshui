@@ -19,10 +19,10 @@ All client mods are **optional** and `pcall`-guarded (`Components/ClientMods.lua
 
 | Mod | Purpose in this addon | Required? |
 |---|---|---|
-| **SuperWoW** | Negative `GetContainerItemInfo` item charges; `ExportFile()` / `ImportFile()` for Share file export/import | Optional |
-| **Nampower** | `GetItemStatsField(itemId, "itemLevel")` for `ilvl()` rule & `Ctrl+Alt` Item Properties tooltip; `WriteCustomFile()` / `ReadCustomFile()` fallback for Share file export/import | Optional |
-| **ClassicAPI** | `C_Container.GetContainerItemQuestInfo()` & `GetContainerItemID()` for `QuestStarter()` rule; `C_Container.MoveItem()` / `SwapItems()` cursorless restack & bag swap; `C_Item.GetItemInfo()` item-level fallback; `C_Item.RequestLoadItemDataByID()` item cache preload; `GetAddOnMemoryUsage()` in `/bagshui report` | Optional |
-| **UnitXP SP3** | `UnitXP("notify", "taskbarIcon")` taskbar flash when `ERR_INV_FULL` fires while the client is in the background (throttled to 60s) | Optional |
+| **SuperWoW** | Negative `GetContainerItemInfo` item charges; `GetInboxItemLink()` / `GetSendMailItemLink()` for accurate mail tooltips; `ExportFile()` / `ImportFile()` for Share file export/import | Optional |
+| **Nampower** | `GetItemLevel()` (v5.0+) / `GetItemStatsField(itemId, "itemLevel")` for `ilvl()` rule & `Ctrl+Alt` Item Properties tooltip; `WriteCustomFile()` / `ReadCustomFile()` fallback for Share file export/import | Optional |
+| **ClassicAPI** | `C_Container.GetContainerItemQuestInfo()` (`QuestStarter()`), `GetContainerItemEquipmentSetInfo()` (`Outfit()` / `EquipmentSet()`), `C_Item.GetItemSellPriceByID()` (`SellPrice()`), `C_Item.GetItemSetIDByID()` / `GetItemSetInfo()` (`ItemSet()`), `GetInboxItemLink()` / `GetSendMailItemLink()`, `C_Container.MoveItem()` / `SwapItems()` cursorless restack & bag swap, `C_Item.GetItemInfo()` item-level fallback, `C_Item.RequestLoadItemDataByID()` cache preload, native `EditBox:SetReadOnly()`, `GetAddOnMemoryUsage()` in `/bagshui report` | Optional |
+| **UnitXP SP3** | `UnitXP("notify", "taskbarIcon")` taskbar flash when `ERR_INV_FULL` fires while the client is in the background (throttled to 60s); `UnitXP("version", "tag")` version reporting in `/bagshui mods` | Optional |
 | **VanillaHelpers** | `WriteFile()` / `ReadFile()` fallback for Share file export/import | Optional |
 
 ## Features
@@ -43,7 +43,12 @@ All client mods are **optional** and `pcall`-guarded (`Components/ClientMods.lua
 - **Added (`ClientMods.lua` & integrations):**
   - `ItemLevelStat(min [, max])` (`ilvl`, `itemlevel`, `statlevel`) rule function powered by Nampower (with ClassicAPI `C_Item.GetItemInfo()` fallback), plus **Item Level** display in the `Ctrl+Alt` Item Properties tooltip (`ItemInfo:AddTooltipInfo()`).
   - `QuestStarter()` (`StartsQuest`) rule function powered by ClassicAPI, validated against the live container slot so offline data never produces false positives.
+  - `Outfit()` / `EquipmentSet()` (`Outfit_EquipmentManager`) rule powered by ClassicAPI Equipment Manager (automatically provides `Outfit()` when ItemRack/Outfitter are absent, and stays available as `EquipmentSet()` alongside them).
+  - `SellPrice()` (`VendorPrice`, `price`) and `ItemSet()` (`GearSet`) rule functions powered by ClassicAPI, plus **Sell Price**, **Item Set**, and **Equipment Sets** lines in the `Ctrl+Alt` Item Properties tooltip.
+  - Exact mail tooltips via `GetInboxItemLink()` / `GetSendMailItemLink()` (ClassicAPI & SuperWoW) with catalog fallback.
   - Cursorless direct container moves during **Restack** and **SwapBag** via ClassicAPI `C_Container.MoveItem()` / `SwapItems()` with automatic fallback to stock `PickupContainerItem()`.
+  - Native `EditBox:SetReadOnly()` support on read-only windows (`GameReport`, `LogWindow`, `Share`) when running ClassicAPI v1.25.2+.
+  - Turtle WoW 1.18.1 `ItemFixes.lua` entry for `[51217]` (Fashion Coin) and fixed `ShirtSlot` mapping (`INVTYPE_BODY`) in `GameInfo.lua`.
   - File-based Share export/import (`/bagshui share exportfile <name>` and `importfile <name>`) using SuperWoW, VanillaHelpers, or Nampower `CustomData/` with read-back verification.
   - Bags-full taskbar flash via UnitXP SP3 on `ERR_INV_FULL` (60s throttle).
   - ClassicAPI `C_Item.RequestLoadItemDataByID()` preload in `ItemInfo:LoadItemIntoLocalGameCache()` and addon memory reporting in `/bagshui report`.

@@ -459,10 +459,30 @@ not validate
         Bagshui:AddTooltipLine(tooltip, itemPropertyDisplay, string.format(L.Symbol_Colon, itemPropertyFriendly))
       end
     end
-    if BsClientMods and BsClientMods.canGetItemLevel and item and item.id then
-      local ilvl = BsClientMods:GetItemLevel(item.id)
-      if ilvl then
-        Bagshui:AddTooltipLine(tooltip, tostring(ilvl), string.format(L.Symbol_Colon, "Item Level"))
+    if BsClientMods and item and item.id then
+      if BsClientMods.canGetItemLevel then
+        local ilvl = BsClientMods:GetItemLevel(item.id)
+        if ilvl then
+          Bagshui:AddTooltipLine(tooltip, tostring(ilvl), string.format(L.Symbol_Colon, "Item Level"))
+        end
+      end
+      if BsClientMods.canGetSellPrice then
+        local sellPrice = BsClientMods:GetItemSellPrice(item.id)
+        if sellPrice and sellPrice > 0 then
+          Bagshui:AddTooltipLine(tooltip, BsClientMods:FormatCopper(sellPrice), string.format(L.Symbol_Colon, "Sell Price"))
+        end
+      end
+      if BsClientMods.canGetItemSet then
+        local setId, setName = BsClientMods:GetItemSetInfo(item.id)
+        if setId then
+          Bagshui:AddTooltipLine(tooltip, setName or ("#" .. tostring(setId)), string.format(L.Symbol_Colon, "Item Set"))
+        end
+      end
+      if BsClientMods.canGetEquipmentSetInfo and item.bagNum and item.slotNum then
+        local inSet, setList = BsClientMods:GetEquipmentSetInfo(item.bagNum, item.slotNum, item.id)
+        if inSet and setList then
+          Bagshui:AddTooltipLine(tooltip, setList, string.format(L.Symbol_Colon, "Equipment Sets"))
+        end
       end
     end
   end

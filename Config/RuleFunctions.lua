@@ -241,6 +241,53 @@ Bagshui:AddComponent(function()
       -- Templates come from localization.
     },
 
+    -- Vendor sell price in copper (unit price). Requires ClassicAPI.
+    {
+      functionNames = {
+        "SellPrice",
+        "VendorPrice",
+        "price",
+      },
+      conditional = function()
+        return BsClientMods.canGetSellPrice
+      end,
+      ruleFunction = function(rules, ruleArguments)
+        return rules:TestValue(BsClientMods:GetItemSellPrice(rules.item.id), ruleArguments, nil, "between", nil, true)
+      end,
+      -- Templates come from localization.
+    },
+
+    -- DBC Item Set membership (Tier, PvP, ZG/AQ, Turtle sets). Requires ClassicAPI.
+    {
+      functionNames = {
+        "ItemSet",
+        "GearSet",
+      },
+      conditional = function()
+        return BsClientMods.canGetItemSet
+      end,
+      ruleFunction = function(rules, ruleArguments)
+        local setId, setName = BsClientMods:GetItemSetInfo(rules.item.id)
+        if not setId then
+          return false
+        end
+        if table.getn(ruleArguments) == 0 then
+          return true
+        end
+        for _, arg in ipairs(ruleArguments) do
+          if type(arg) == "number" and arg == setId then
+            return true
+          elseif setName and type(arg) == "string" then
+            if rules:TestValue(setName, { arg }) then
+              return true
+            end
+          end
+        end
+        return false
+      end,
+      -- Templates come from localization.
+    },
+
     -- Item string matches the given list.
     {
       functionNames = {
@@ -539,6 +586,85 @@ Bagshui:AddComponent(function()
       -- Templates are defined in localization.
       -- Replacement function should supply `ruleFunctionTemplateFormatStrings`;
       -- (see ItemRack just below for an example).
+    },
+
+    -- ClassicAPI Equipment Manager set (replaces Outfit() stub when ItemRack/Outfitter are not loaded;
+    -- also available directly as EquipmentSet() / Outfit_EquipmentManager() alongside other outfit addons).
+    {
+      functionNames = {
+        "Outfit",
+        "EquipmentSet",
+        "Outfit_EquipmentManager",
+      },
+      conditional = function()
+        return BsClientMods.canGetEquipmentSetInfo
+          and not _G.IsAddOnLoaded("ItemRack")
+          and not _G.IsAddOnLoaded("Outfitter")
+      end,
+      ruleFunction = function(rules, ruleArguments)
+        local item = rules.item
+        if type(item) ~= "table" or not item.bagNum or not item.slotNum then
+          return false
+        end
+        local inSet, setList = BsClientMods:GetEquipmentSetInfo(item.bagNum, item.slotNum, item.id)
+        if not inSet then
+          return false
+        end
+        if table.getn(ruleArguments) == 0 then
+          return true
+        end
+        if type(setList) ~= "string" then
+          return false
+        end
+        for setName in string.gfind(setList, "[^,]+") do
+          local trimmed = string.lower(BsUtil.Trim(setName))
+          for _, outfitToMatch in ipairs(ruleArguments) do
+            if type(outfitToMatch) == "string" and string.lower(BsUtil.Trim(outfitToMatch)) == trimmed then
+              return true
+            end
+          end
+        end
+        return false
+      end,
+      ruleFunctionTemplateFormatStrings = {
+        "Equipment Manager",
+      },
+    },
+    {
+      functionNames = {
+        "EquipmentSet",
+        "Outfit_EquipmentManager",
+      },
+      conditional = function()
+        return BsClientMods.canGetEquipmentSetInfo
+          and (_G.IsAddOnLoaded("ItemRack") or _G.IsAddOnLoaded("Outfitter"))
+      end,
+      ruleFunction = function(rules, ruleArguments)
+        local item = rules.item
+        if type(item) ~= "table" or not item.bagNum or not item.slotNum then
+          return false
+        end
+        local inSet, setList = BsClientMods:GetEquipmentSetInfo(item.bagNum, item.slotNum, item.id)
+        if not inSet then
+          return false
+        end
+        if table.getn(ruleArguments) == 0 then
+          return true
+        end
+        if type(setList) ~= "string" then
+          return false
+        end
+        for setName in string.gfind(setList, "[^,]+") do
+          local trimmed = string.lower(BsUtil.Trim(setName))
+          for _, outfitToMatch in ipairs(ruleArguments) do
+            if type(outfitToMatch) == "string" and string.lower(BsUtil.Trim(outfitToMatch)) == trimmed then
+              return true
+            end
+          end
+        end
+        return false
+      end,
+      -- Templates come from localization.
     },
 
     -- ItemRack set.

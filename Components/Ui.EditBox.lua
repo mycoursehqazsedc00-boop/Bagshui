@@ -193,9 +193,15 @@ Bagshui:AddComponent(function()
   ---@param str string? Text to set.
   ---@param readOnly boolean? `true` to make read-only.
   function Ui:SetEditBoxText(editBox, str, readOnly)
+    if type(editBox.SetReadOnly) == "function" then
+      pcall(editBox.SetReadOnly, editBox, false)
+    end
     editBox:SetText(str)
     if editBox.bagshuiData then
       editBox.bagshuiData.readOnlyText = readOnly and str or nil
+    end
+    if type(editBox.SetReadOnly) == "function" then
+      pcall(editBox.SetReadOnly, editBox, readOnly and true or false)
     end
   end
 

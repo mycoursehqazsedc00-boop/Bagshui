@@ -31,14 +31,19 @@ Bagshui:AddComponent(function()
     canGetItemLevelNampower = false,
     canGetItemLevelClassicApi = false,
     canGetQuestInfo = false,
+    canGetEquipmentSetInfo = false,
+    canGetSellPrice = false,
+    canGetItemSet = false,
     canDirectMoveItems = false,
     canNotify = false,
     canReadWriteFiles = false,
     canUseNampowerFiles = false,
     postWorldDetected = false,
 
-    -- Item level cache (item IDs never change level).
+    -- Caches (item IDs never change level, sell price, or item set).
     itemLevelCache = {},
+    sellPriceCache = {},
+    itemSetCache = {},
 
     -- Last time the bags-full notification was sent.
     lastNotifyTime = 0,
@@ -83,10 +88,16 @@ Bagshui:AddComponent(function()
 
     -- Nampower.
     self.nampower = (type(_G.GetNampowerVersion) == "function")
+    self.nampowerMajor = 0
     if self.nampower then
       local ok, major, minor, patch = pcall(_G.GetNampowerVersion)
       if ok and major then
-        self.versions.nampower = tostring(major) .. "." .. tostring(minor or 0) .. "." .. tostring(patch or 0)
+        self.nampowerMajor = tonumber(major) or 0
+        if self.nampowerMajor >= 9999 then
+          self.versions.nampower = "dev build"
+        else
+          self.versions.nampower = tostring(major) .. "." .. tostring(minor or 0) .. "." .. tostring(patch or 0)
+        end
       else
         self.versions.nampower = "?"
       end
@@ -112,9 +123,16 @@ Bagshui:AddComponent(function()
 
     -- UnitXP_SP3: the mod's documented existence check is pcall(UnitXP, "nop", "nop").
     self.unitxp = false
+    self.versions.unitxp = nil
     if type(_G.UnitXP) == "function" then
       local ok = pcall(_G.UnitXP, "nop", "nop")
       self.unitxp = ok and true or false
+      if self.unitxp then
+        local tagOk, tag = pcall(_G.UnitXP, "version", "tag")
+        if tagOk and type(tag) == "string" and tag ~= "" then
+          self.versions.unitxp = tag
+        end
+      end
     end
 
     -- VanillaHelpers: ReadFile/WriteFile are generic names, so also require a more distinctive function.
@@ -143,7 +161,8 @@ Bagshui:AddComponent(function()
     end
 
     -- Capabilities.
-    self.canGetItemLevelNampower = self.nampower and (type(_G.GetItemStatsField) == "function")
+    self.canGetItemLevelNampower = self.nampower
+      and (type(_G.GetItemStatsField) == "function" or type(_G.GetItemLevel) == "function")
     self.canGetItemLevelClassicApi = self.classicapi
       and type(_G.C_Item) == "table"
       and type(_G.C_Item.GetItemInfo) == "function"
@@ -152,6 +171,17 @@ Bagshui:AddComponent(function()
       and type(_G.C_Container) == "table"
       and type(_G.C_Container.GetContainerItemQuestInfo) == "function"
       and type(_G.C_Container.GetContainerItemID) == "function"
+    self.canGetEquipmentSetInfo = self.classicapi
+      and type(_G.C_Container) == "table"
+      and type(_G.C_Container.GetContainerItemEquipmentSetInfo) == "function"
+      and type(_G.C_Container.GetContainerItemID) == "function"
+    self.canGetSellPrice = self.classicapi
+      and type(_G.C_Item) == "table"
+      and type(_G.C_Item.GetItemSellPriceByID) == "function"
+    self.canGetItemSet = self.classicapi
+      and type(_G.C_Item) == "table"
+      and type(_G.C_Item.GetItemSetIDByID) == "function"
+      and type(_G.C_Item.GetItemSetInfo) == "function"
     self.canDirectMoveItems = self.classicapi
       and type(_G.C_Container) == "table"
       and type(_G.C_Container.SwapItems) == "function"
@@ -189,10 +219,17 @@ Bagshui:AddComponent(function()
 
     local ok, level
     if self.canGetItemLevelNampower then
-      -- GetItemStatsField returns a plain value for a single field.
+      -- Nampower v5.0+ GetItemLevel() returns nil on cache miss and queries the server safely;
+      -- fall back to GetItemStatsField() for older Nampower builds.
       local rawLevel
-      ok, rawLevel = pcall(_G.GetItemStatsField, itemId, "itemLevel")
-      level = ok and tonumber(rawLevel) or nil
+      if (self.nampowerMajor or 0) >= 5 and type(_G.GetItemLevel) == "function" then
+        ok, rawLevel = pcall(_G.GetItemLevel, itemId)
+        level = ok and tonumber(rawLevel) or nil
+      end
+      if (not level or level <= 0) and type(_G.GetItemStatsField) == "function" then
+        ok, rawLevel = pcall(_G.GetItemStatsField, itemId, "itemLevel")
+        level = ok and tonumber(rawLevel) or nil
+      end
       if level and level > 0 then
         self.itemLevelCache[itemId] = level
         return level
@@ -286,6 +323,112 @@ Bagshui:AddComponent(function()
   end
 
   --#endregion Quest info
+
+  --#region Equipment Sets, Sell Price & Item Sets (ClassicAPI)
+
+  --- Determine whether the item in a container slot belongs to any ClassicAPI Equipment Set.
+  --- Validated against `expectedItemId` so offline/other-character slots never false-positive.
+  ---@param bagNum number
+  ---@param slotNum number
+  ---@param expectedItemId number?
+  ---@return boolean inSet
+  ---@return string? setList Comma-separated set names when `inSet` is true.
+  function ClientMods:GetEquipmentSetInfo(bagNum, slotNum, expectedItemId)
+    if not self.canGetEquipmentSetInfo or not bagNum or not slotNum then
+      return false, nil
+    end
+    local liveId = safeCall(_G.C_Container.GetContainerItemID, bagNum, slotNum)
+    if not liveId or (expectedItemId and tonumber(expectedItemId) ~= liveId) then
+      return false, nil
+    end
+    local ok, inSet, setList = pcall(_G.C_Container.GetContainerItemEquipmentSetInfo, bagNum, slotNum)
+    if ok and inSet then
+      return true, (type(setList) == "string" and setList ~= "") and setList or nil
+    end
+    return false, nil
+  end
+
+  --- Get an item's unit vendor sell price in copper via ClassicAPI `C_Item.GetItemSellPriceByID()`.
+  ---@param itemId number|string
+  ---@return number? copper # `nil` when unavailable or not yet cached; `0` when unsellable.
+  function ClientMods:GetItemSellPrice(itemId)
+    if not self.canGetSellPrice then
+      return nil
+    end
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+      return nil
+    end
+    local cached = self.sellPriceCache[itemId]
+    if cached ~= nil then
+      return cached
+    end
+    local ok, rawPrice = pcall(_G.C_Item.GetItemSellPriceByID, itemId)
+    local price = ok and tonumber(rawPrice) or nil
+    if price and price >= 0 then
+      self.sellPriceCache[itemId] = price
+      return price
+    end
+    return nil
+  end
+
+  --- Format a copper value as a readable gold/silver/copper string (e.g. `1g 25s 50c`).
+  ---@param copper number
+  ---@return string
+  function ClientMods:FormatCopper(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    if copper <= 0 then
+      return "0c"
+    end
+    local g = math.floor(copper / 10000)
+    local s = math.floor(math.mod(copper, 10000) / 100)
+    local c = math.mod(copper, 100)
+    local parts = {}
+    if g > 0 then
+      table.insert(parts, g .. "g")
+    end
+    if s > 0 or g > 0 then
+      table.insert(parts, s .. "s")
+    end
+    table.insert(parts, c .. "c")
+    return table.concat(parts, " ")
+  end
+
+  --- Get an item's DBC Item Set ID and localized name via ClassicAPI.
+  ---@param itemId number|string
+  ---@return number? setId
+  ---@return string? setName
+  function ClientMods:GetItemSetInfo(itemId)
+    if not self.canGetItemSet then
+      return nil, nil
+    end
+    itemId = tonumber(itemId)
+    if not itemId or itemId <= 0 then
+      return nil, nil
+    end
+    local cached = self.itemSetCache[itemId]
+    if cached ~= nil then
+      if cached == false then
+        return nil, nil
+      end
+      return cached.id, cached.name
+    end
+    local ok, setId = pcall(_G.C_Item.GetItemSetIDByID, itemId)
+    setId = ok and tonumber(setId) or nil
+    if setId and setId > 0 then
+      local infoOk, info = pcall(_G.C_Item.GetItemSetInfo, setId)
+      local setName = (infoOk and type(info) == "table" and type(info.name) == "string") and info.name or nil
+      self.itemSetCache[itemId] = { id = setId, name = setName }
+      return setId, setName
+    end
+    -- Only cache `false` when the item itself is already cached in the client WDB.
+    if ok and setId == nil and type(_G.GetItemInfo) == "function" and _G.GetItemInfo(itemId) ~= nil then
+      self.itemSetCache[itemId] = false
+    end
+    return nil, nil
+  end
+
+  --#endregion Equipment Sets, Sell Price & Item Sets
 
   --#region File I/O (SuperWoW / VanillaHelpers)
 
@@ -385,8 +528,8 @@ Bagshui:AddComponent(function()
     end
     add("SuperWoW", self.superwow, self.versions.superwow, " - item charges, file import/export")
     add("Nampower", self.nampower, self.versions.nampower, " - item level rule & tooltip, CustomData file fallback")
-    add("ClassicAPI", self.classicapi, self.versions.classicapi, " - quest-starter rule, direct restack/move, ilvl fallback, cache preload, memory report")
-    add("UnitXP_SP3", self.unitxp, nil, " - bags-full taskbar flash")
+    add("ClassicAPI", self.classicapi, self.versions.classicapi, " - quest-starter/equipment-set/item-set/sell-price rules, direct restack/move, ilvl fallback, cache preload, memory report")
+    add("UnitXP_SP3", self.unitxp, self.versions.unitxp, " - bags-full taskbar flash")
     add("VanillaHelpers", self.vanillahelpers, nil, " - file import/export fallback")
     add("WeirdUtils", self.weirdutils, self.versions.weirdutils, " - detected (no bag-related API used)")
     return lines

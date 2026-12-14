@@ -586,8 +586,19 @@ Bagshui:AddComponent(function()
     end,
 
     SetInboxItem = function(self, id, attachIndex)
-      local name, texture = _G.GetInboxItem(id)
-      self.bagshuiData.lastItemString = BsCatalog:FindItemByNameAndTexture(name, texture, "itemString")
+      local link
+      if type(_G.GetInboxItemLink) == "function" then
+        local ok, rawLink = pcall(_G.GetInboxItemLink, id, attachIndex)
+        if ok and type(rawLink) == "string" then
+          link = rawLink
+        end
+      end
+      if link then
+        self.bagshuiData.lastItemString = BsItemInfo:ParseItemLink(link)
+      else
+        local name, texture = _G.GetInboxItem(id, attachIndex)
+        self.bagshuiData.lastItemString = BsCatalog:FindItemByNameAndTexture(name, texture, "itemString")
+      end
       return self.bagshuiData.hooked.SetInboxItem(self, id, attachIndex)
     end,
 
@@ -622,9 +633,20 @@ Bagshui:AddComponent(function()
     end,
 
     SetSendMailItem = function(self)
-      -- Vanilla doesn't have GetSendMailItemLink() so we need to figure it out.
-      local name, texture = _G.GetSendMailItem()
-      self.bagshuiData.lastItemString = BsCatalog:FindItemByNameAndTexture(name, texture, "itemString")
+      local link
+      if type(_G.GetSendMailItemLink) == "function" then
+        local ok, rawLink = pcall(_G.GetSendMailItemLink)
+        if ok and type(rawLink) == "string" then
+          link = rawLink
+        end
+      end
+      if link then
+        self.bagshuiData.lastItemString = BsItemInfo:ParseItemLink(link)
+      else
+        -- Vanilla doesn't have GetSendMailItemLink() so we need to figure it out.
+        local name, texture = _G.GetSendMailItem()
+        self.bagshuiData.lastItemString = BsCatalog:FindItemByNameAndTexture(name, texture, "itemString")
+      end
       return self.bagshuiData.hooked.SetSendMailItem(self)
     end,
 
